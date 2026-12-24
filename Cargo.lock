@@ -202,9 +202,9 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "veynu"
-version = "0.4.2"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bd52eff55841aebf961999d4f2251b6a232bf034d7bc41b4d85f7aa06376a479"
+checksum = "858f08fe3afd162cf73baab93828c96860203e1c6ad97b7260bd42282fcbcaf5"
 dependencies = [
  "arc-swap",
  "ecow",
@@ -216,9 +216,9 @@ dependencies = [
 
 [[package]]
 name = "veynu-event"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33c604a53bd9384a3b3bd9112be400ae6c8995db6d4247c938bb9f050359ee24"
+checksum = "57a0543585c24cf24a986bfc6d32d0b1011c46709227726c62c2ceb8a406561a"
 dependencies = [
  "parking_lot",
  "scopeguard",
