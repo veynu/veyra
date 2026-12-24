@@ -1,0 +1,13 @@
+[package]
+name = "veyra"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+license-file = "../../LICENSE"
+repository = "https://github.com/veynu/veyra"
+description = "Context-scoped services, resource lifetimes, and synchronous typed events for Veynu."
+readme = "README.md"
+
+[dependencies]
+veynu = "0.4.2"
+veynu-event = "0.1.0"

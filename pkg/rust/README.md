@@ -1,0 +1,80 @@
+# Veyra Rust
+
+Veyra gives Rust plugins a single context for services, synchronous typed events, and cleanup.
+
+[English](https://github.com/veynu/veyra/blob/main/pkg/rust/README.md) | [简体中文](https://github.com/veynu/veyra/blob/main/pkg/rust/README.zh-CN.md) | [Project home](https://github.com/veynu/veyra/blob/main/README.md) | [Go](https://github.com/veynu/veyra/blob/main/pkg/go/README.md)
+
+## Installation
+
+Requires Rust 1.95 or later. For version 0.1.0, run this command in your Cargo binary project.
+
+```sh
+cargo add veyra@0.1.0
+```
+
+## Usage
+
+Save this code in `src/main.rs`. The plugin reads the station name from the parent and prints the first reading. After the child is disposed, the second reading has no listener. The parent can still look up the station.
+
+```rust
+use std::sync::Arc;
+use veyra::{Context, Event, Service, SmolStr};
+
+struct Station(&'static str);
+struct Reading(i32);
+
+impl Service for Station {
+    fn name() -> SmolStr {
+        "station".into()
+    }
+}
+
+impl Event for Reading {
+    fn name() -> SmolStr {
+        "reading".into()
+    }
+}
+
+fn main() -> veyra::Result<()> {
+    let app = Context::new()?;
+    app.provide(Arc::new(Station("North")))?;
+    let plugin = app.child()?;
+    let station = plugin.require::<Station>()?;
+    plugin.on(move |r: &Reading| println!("{}: {} C", station.0, r.0))?;
+
+    app.emit(&Reading(12))?;
+    plugin.dispose()?;
+    app.emit(&Reading(13))?;
+    println!("{} online", app.require::<Station>()?.0);
+    app.dispose()
+}
+```
+
+Run `cargo run --quiet`. The expected output is shown below.
+
+```text
+North: 12 C
+North online
+```
+
+## Services and events
+
+`provide` registers a service by its `Service` name. `get` allows a missing service. `require` returns an error if it is missing. `on` returns a `Disposable`. Call `dispose` on it to unsubscribe early. `emit` calls matching listeners synchronously.
+
+## Scope and lifetime
+
+Scope determines visibility. Lifetime determines cleanup. Call `dispose` explicitly to remove the context’s registrations and listeners, run `effect` callbacks, and dispose of remaining children.
+
+If `dispose` returns `Error::ContextBusy` because a setup or cleanup callback is still running, wait for it to finish and retry `dispose`. Never wait inside the callback.
+
+- `child` shares the service scope and event registry with a separate lifetime.
+- `isolate` starts with a separate service scope and event registry.
+- `fork` takes a snapshot of local service registrations and shares the event registry.
+- `extend` imports local registrations from another scope. Independent event registries can conflict.
+- `join` adds a live link for service lookup. Existing event buses keep their bindings. Creating a child after joining independent registries can fail.
+
+`downgrade` creates a weak reference. As long as a strong `Context` handle exists, `upgrade` returns a full Veyra `Context` with event methods. `is_active` reports only a snapshot of the current state.
+
+## License
+
+MITNC 1.0 (MIT + NO CLAUDE) — see [LICENSE](https://github.com/veynu/veyra/blob/main/LICENSE).
