@@ -6,15 +6,15 @@ Veyra gives Rust plugins a single context for services, synchronous typed events
 
 ## Installation
 
-Requires Rust 1.95 or later. For version 0.1.0, run this command in your Cargo binary project.
+Requires Rust 1.95 or later. For version 0.2.0, run this command in your Cargo binary project.
 
 ```sh
-cargo add veyra@0.1.0
+cargo add veyra@0.2.0
 ```
 
 ## Usage
 
-Save this code in `src/main.rs`. The plugin reads the station name from the parent and prints the first reading. After the child is disposed, the second reading has no listener. The parent can still look up the station.
+Save this code in `src/main.rs`. The plugin reads the station name from the parent and prints only the first reading at or above 12 °C.
 
 ```rust
 use std::sync::Arc;
@@ -40,11 +40,16 @@ fn main() -> veyra::Result<()> {
     app.provide(Arc::new(Station("North")))?;
     let plugin = app.child()?;
     let station = plugin.require::<Station>()?;
-    plugin.on(move |r: &Reading| println!("{}: {} C", station.0, r.0))?;
+    plugin.on(
+        veyra::action(move |r: &Reading| println!("{}: {} C", station.0, r.0))
+            .filter(|r: &Reading| r.0 >= 12)
+            .once(),
+    )?;
 
+    app.emit(&Reading(11))?;
     app.emit(&Reading(12))?;
-    plugin.dispose()?;
     app.emit(&Reading(13))?;
+    plugin.dispose()?;
     println!("{} online", app.require::<Station>()?.0);
     app.dispose()
 }
@@ -60,6 +65,8 @@ North online
 ## Services and events
 
 `provide` registers a service by its `Service` name. `get` allows a missing service. `require` returns an error if it is missing. `on` returns a `Disposable`. Call `dispose` on it to unsubscribe early. `emit` calls matching listeners synchronously.
+
+With `once()`, rejected events leave the listener active. Each registration unsubscribes before its handler runs on the first match, so even concurrent or recursive emissions invoke it at most once.
 
 ## Scope and lifetime
 

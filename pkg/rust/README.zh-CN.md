@@ -6,15 +6,15 @@ Veyra 让 Rust 插件通过同一个上下文访问服务、同步收发类型�
 
 ## 安装
 
-需要 Rust 1.95 或更高版本。安装 0.1.0 版本时，在你的 Cargo 可执行项目中运行以下命令。
+需要 Rust 1.95 或更高版本。安装 0.2.0 版本时，在你的 Cargo 可执行项目中运行以下命令。
 
 ```sh
-cargo add veyra@0.1.0
+cargo add veyra@0.2.0
 ```
 
 ## 用法
 
-将以下代码保存到 `src/main.rs`。插件从父上下文获取气象站名称，打印第一次读数。释放子上下文后，第二次读数无人监听，父上下文仍能查询气象站。
+将以下代码保存为 `src/main.rs`。插件从父上下文读取站点名称，只打印第一条达到 12 °C 的读数。
 
 ```rust
 use std::sync::Arc;
@@ -40,11 +40,16 @@ fn main() -> veyra::Result<()> {
     app.provide(Arc::new(Station("North")))?;
     let plugin = app.child()?;
     let station = plugin.require::<Station>()?;
-    plugin.on(move |r: &Reading| println!("{}: {} C", station.0, r.0))?;
+    plugin.on(
+        veyra::action(move |r: &Reading| println!("{}: {} C", station.0, r.0))
+            .filter(|r: &Reading| r.0 >= 12)
+            .once(),
+    )?;
 
+    app.emit(&Reading(11))?;
     app.emit(&Reading(12))?;
-    plugin.dispose()?;
     app.emit(&Reading(13))?;
+    plugin.dispose()?;
     println!("{} online", app.require::<Station>()?.0);
     app.dispose()
 }
@@ -60,6 +65,8 @@ North online
 ## 服务与事件
 
 `provide` 按 `Service` 名称注册服务。服务缺失时，`get` 允许查询结果为空，`require` 则返回错误。`on` 注册监听器并返回 `Disposable`。调用该句柄的 `dispose` 可提前取消订阅。`emit` 同步调用匹配的监听器。
+
+使用 `once()` 时，未通过过滤的事件不会消耗监听机会。每次注册独立生效，在首次匹配时先取消订阅，再调用处理函数。即使并发或递归发出事件，每次注册也最多执行一次。
 
 ## 作用域与生命周期
 

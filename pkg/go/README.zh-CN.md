@@ -6,15 +6,15 @@ Veyra 让 Go 插件通过同一个上下文访问服务、同步收发类型化�
 
 ## 安装
 
-需要 Go 1.27.0 或更高版本。安装 0.1.0 版本时，在你的 Go 模块中运行以下命令。
+需要 Go 1.27.0 或更高版本。安装 0.2.0 版本时，在你的 Go 模块中运行以下命令。
 
 ```sh
-go get github.com/veynu/veyra/pkg/go@v0.1.0
+go get github.com/veynu/veyra/pkg/go@v0.2.0
 ```
 
 ## 用法
 
-将以下代码保存到 `main.go`。插件从父上下文获取气象站名称，打印第一次读数。释放子上下文后，第二次读数无人监听，父上下文仍能查询气象站。
+将以下代码保存为 `main.go`。插件从父上下文读取站点名称，只打印第一条达到 12 °C 的读数。
 
 ```go
 package main
@@ -43,14 +43,15 @@ func main() {
 	check(err)
 	station, err := plugin.Require[Station]()
 	check(err)
-	_, err = plugin.On[Reading](func(r Reading) {
+	_, err = plugin.On[Reading](veyra.Action(func(r Reading) {
 		fmt.Printf("%s: %d C\n", station, r)
-	})
+	}).Filter(func(r Reading) bool { return r >= 12 }).Once())
 	check(err)
 
+	check(app.Emit(Reading(11)))
 	check(app.Emit(Reading(12)))
-	check(plugin.Dispose())
 	check(app.Emit(Reading(13)))
+	check(plugin.Dispose())
 	station, err = app.Require[Station]()
 	check(err)
 	fmt.Println(station, "online")
@@ -68,6 +69,8 @@ North online
 ## 服务与事件
 
 `Provide` 按完整的 Go 类型注册服务。服务缺失时，`Get` 允许查询结果为空，`Require` 则返回错误。`On` 注册监听器并返回 `Disposable`。调用该句柄的 `Dispose` 可提前取消订阅。`Emit` 同步调用匹配的监听器。
+
+使用 `Once()` 时，未通过过滤的事件不会消耗监听机会。每次注册独立生效，在首次匹配时先取消订阅，再调用处理函数。即使并发或递归发出事件，每次注册也最多执行一次。
 
 ## 作用域与生命周期
 

@@ -264,3 +264,57 @@ func TestDisposeDuringSetup(t *testing.T) {
 		t.Fatal(c.State(), cleaned)
 	}
 }
+
+func TestOnceDisposesBeforeFirstMatchingHandler(t *testing.T) {
+	c := root(t)
+	var subscription veyra.Disposable
+	calls := 0
+	listener := veyra.Action(func(n int) {
+		calls++
+		if !subscription.IsDisposed() || calls != 1 {
+			t.Fatal("once listener still active or called twice")
+		}
+		check(t, c.Emit(n))
+	}).Filter(func(n int) bool { return n > 0 }).Once()
+	var err error
+	subscription, err = c.On[int](listener)
+	check(t, err)
+	check(t, c.Emit(0))
+	if subscription.IsDisposed() {
+		t.Fatal("rejected event consumed listener")
+	}
+	check(t, c.Emit(1))
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+	check(t, c.Emit(2))
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+}
+
+func TestConcurrentOnceRegistrationsAreIndependent(t *testing.T) {
+	c := root(t)
+	var calls [2]atomic.Int32
+	for i := range calls {
+		_, err := c.On[int](veyra.Action(func(int) { calls[i].Add(1) }).Once())
+		check(t, err)
+	}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			<-start
+			if err := c.Emit(1); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	for i := range calls {
+		if calls[i].Load() != 1 {
+			t.Fatal(i, calls[i].Load())
+		}
+	}
+}

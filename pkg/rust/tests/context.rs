@@ -181,3 +181,56 @@ fn concurrent_emission_and_cleanup() -> Result<()> {
     assert_eq!(hits.load(Relaxed), 10);
     Ok(())
 }
+
+#[test]
+fn once_disposes_before_first_matching_handler() -> Result<()> {
+    let ctx = Context::new()?;
+    let handle = Arc::new(std::sync::OnceLock::<veyra::Disposable>::new());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let listener = {
+        let handle = handle.clone();
+        let calls = calls.clone();
+        let ctx = ctx.clone();
+        action(move |tick: &Tick| {
+            assert!(handle.get().unwrap().is_disposed());
+            assert_eq!(calls.fetch_add(1, Relaxed), 0);
+            ctx.emit(tick).unwrap();
+        })
+        .filter(|tick: &Tick| tick.0 > 0)
+        .once()
+    };
+    let subscription = handle.get_or_init(|| ctx.on(listener).unwrap());
+    ctx.emit(&Tick(0))?;
+    assert!(!subscription.is_disposed());
+    ctx.emit(&Tick(1))?;
+    assert_eq!(calls.load(Relaxed), 1);
+    ctx.emit(&Tick(2))?;
+    assert_eq!(calls.load(Relaxed), 1);
+    ctx.dispose()
+}
+
+#[test]
+fn concurrent_once_registrations_are_independent() -> Result<()> {
+    let ctx = Context::new()?;
+    let calls = [Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0))];
+    for count in &calls {
+        let count = count.clone();
+        ctx.on(action(move |_: &Tick| {
+            count.fetch_add(1, Relaxed);
+        })
+        .once())?;
+    }
+    let start = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                start.wait();
+                ctx.emit(&Tick(1)).unwrap();
+            });
+        }
+    });
+    for count in calls {
+        assert_eq!(count.load(Relaxed), 1);
+    }
+    ctx.dispose()
+}

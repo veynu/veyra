@@ -6,15 +6,15 @@ Veyra gives Go plugins a single context for services, synchronous typed events, 
 
 ## Installation
 
-Requires Go 1.27.0 or later. For version 0.1.0, run this command in your Go module.
+Requires Go 1.27.0 or later. For version 0.2.0, run this command in your Go module.
 
 ```sh
-go get github.com/veynu/veyra/pkg/go@v0.1.0
+go get github.com/veynu/veyra/pkg/go@v0.2.0
 ```
 
 ## Usage
 
-Save this code in `main.go`. The plugin reads the station name from the parent and prints the first reading. After the child is disposed, the second reading has no listener. The parent can still look up the station.
+Save this code in `main.go`. The plugin reads the station name from the parent and prints only the first reading at or above 12 °C.
 
 ```go
 package main
@@ -43,14 +43,15 @@ func main() {
 	check(err)
 	station, err := plugin.Require[Station]()
 	check(err)
-	_, err = plugin.On[Reading](func(r Reading) {
+	_, err = plugin.On[Reading](veyra.Action(func(r Reading) {
 		fmt.Printf("%s: %d C\n", station, r)
-	})
+	}).Filter(func(r Reading) bool { return r >= 12 }).Once())
 	check(err)
 
+	check(app.Emit(Reading(11)))
 	check(app.Emit(Reading(12)))
-	check(plugin.Dispose())
 	check(app.Emit(Reading(13)))
+	check(plugin.Dispose())
 	station, err = app.Require[Station]()
 	check(err)
 	fmt.Println(station, "online")
@@ -68,6 +69,8 @@ North online
 ## Services and events
 
 `Provide` registers a service by its exact Go type. `Get` allows a missing service. `Require` returns an error if it is missing. `On` returns a `Disposable`. Call `Dispose` on it to unsubscribe early. `Emit` calls matching listeners synchronously.
+
+With `Once()`, rejected events leave the listener active. Each registration unsubscribes before its handler runs on the first match, so even concurrent or recursive emissions invoke it at most once.
 
 ## Scope and lifetime
 
