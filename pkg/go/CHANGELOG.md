@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0]
+
+### New Features
+
+- [`ed71c40`](https://github.com/veynu/veyra/commit/ed71c40489ee87084093295ccf4907951ae62c80) Added one-time listeners that unsubscribe before handling the first matching event, even when events are emitted concurrently or recursively.
+
 ## [0.1.0]
 
 ### New Features
