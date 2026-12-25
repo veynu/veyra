@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0]
+
+### Breaking Changes
+
+- [`749e596`](https://github.com/veynu/veyra/commit/749e596105ca249df3a8649772753e2e1a5a109c) Rename `Action::is_once(&self)` to `Action::once(&self)` in custom implementations and update any calls to the trait method. The `ActionBuilder` method `.once()` is unchanged.
+
 ## [0.2.0]
 
 ### New Features
