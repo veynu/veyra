@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0]
+
+### New Features
+
+- [`09f9b13`](https://github.com/veynu/veyra/commit/09f9b134c4b3957b1bae2aee5e18866b754c0781) Return `Stop` from a `func(E) Flow` listener to skip remaining listeners for the current event. Use `ActionFlow` to set priority, filter events, or listen once.
+
 ## [0.2.0]
 
 ### New Features
