@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0]
+
+### Breaking Changes
+
+- [`09f9b13`](https://github.com/veynu/veyra/commit/09f9b134c4b3957b1bae2aee5e18866b754c0781) Return `Flow::Stop` from a listener to skip the remaining listeners for the current event. Replace `action::<E, _>` with `action::<E, _, _>`. In Rust 2024, closures that only panic may need an explicit `-> ()`.
+
 ## [0.3.0]
 
 ### Breaking Changes
