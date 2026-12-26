@@ -6,10 +6,10 @@ Veyra gives Go plugins a single context for services, synchronous typed events, 
 
 ## Installation
 
-Requires Go 1.27.0 or later. For version 0.2.0, run this command in your Go module.
+Requires Go 1.27.0 or later. For version 0.3.0, run this command in your Go module.
 
 ```sh
-go get github.com/veynu/veyra/pkg/go@v0.2.0
+go get github.com/veynu/veyra/pkg/go@v0.3.0
 ```
 
 ## Usage
@@ -71,6 +71,8 @@ North online
 `Provide` registers a service by its exact Go type. `Get` allows a missing service. `Require` returns an error if it is missing. `On` returns a `Disposable`. Call `Dispose` on it to unsubscribe early. `Emit` calls matching listeners synchronously.
 
 With `Once()`, rejected events leave the listener active. Each registration unsubscribes before its handler runs on the first match, so even concurrent or recursive emissions invoke it at most once.
+
+`On` also accepts `func(E) veyra.Flow`. Returning `veyra.Stop` skips the remaining listeners for this event. Returning `veyra.Continue` or using a callback without a return value continues dispatch. Use `veyra.ActionFlow` to set priority, filter events, or listen once.
 
 ## Scope and lifetime
 

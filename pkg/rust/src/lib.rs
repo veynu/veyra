@@ -2,7 +2,7 @@ use std::sync::{Arc, Weak};
 
 pub use veynu::{Disposable, Error, Result, Service, SmolStr, State};
 use veynu_event::EventBus;
-pub use veynu_event::{Action, ActionBuilder, Event, action};
+pub use veynu_event::{Action, ActionBuilder, Event, Flow, action};
 
 #[derive(Clone)]
 pub struct Context {

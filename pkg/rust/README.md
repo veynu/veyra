@@ -6,10 +6,10 @@ Veyra gives Rust plugins a single context for services, synchronous typed events
 
 ## Installation
 
-Requires Rust 1.95 or later. For version 0.2.0, run this command in your Cargo binary project.
+Requires Rust 1.95 or later. For version 0.4.0, run this command in your Cargo binary project.
 
 ```sh
-cargo add veyra@0.2.0
+cargo add veyra@0.4.0
 ```
 
 ## Usage
@@ -67,6 +67,8 @@ North online
 `provide` registers a service by its `Service` name. `get` allows a missing service. `require` returns an error if it is missing. `on` returns a `Disposable`. Call `dispose` on it to unsubscribe early. `emit` calls matching listeners synchronously.
 
 With `once()`, rejected events leave the listener active. Each registration unsubscribes before its handler runs on the first match, so even concurrent or recursive emissions invoke it at most once.
+
+Return `Flow::Stop` from a listener to skip the remaining listeners for the current event. Return `Flow::Continue` or `()` to continue dispatch. Replace `action::<E, _>` with `action::<E, _, _>`. In Rust 2024, closures that only panic may need an explicit `-> ()`.
 
 ## Scope and lifetime
 

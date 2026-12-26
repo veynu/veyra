@@ -10,9 +10,12 @@ import (
 
 type State = veynu.State
 type Disposable = veynu.Disposable
+type Flow = event.Flow
 type Responder[E any] = event.Responder[E]
 
 const (
+	Continue  = event.Continue
+	Stop      = event.Stop
 	Active    = veynu.Active
 	Disposing = veynu.Disposing
 	Disposed  = veynu.Disposed
@@ -110,6 +113,8 @@ func (c Context) Join(other Context) (Disposable, error) {
 
 func Action[E any](handler func(E)) Responder[E] { return event.Action(handler) }
 
+func ActionFlow[E any](handler func(E) Flow) Responder[E] { return event.ActionFlow(handler) }
+
 func (c Context) State() State { return c.value().base.State() }
 
 func (c Context) IsActive() bool { return c.value().base.IsActive() }
@@ -136,7 +141,9 @@ func (c Context) Require[T any]() (T, error) { return c.value().base.Require[T](
 
 func (c Context) Has[T any]() (bool, error) { return c.value().base.Has[T]() }
 
-func (c Context) On[E any, H interface{ func(E) | Responder[E] }](handler H) (Disposable, error) {
+func (c Context) On[E any, H interface {
+	func(E) | func(E) Flow | Responder[E]
+}](handler H) (Disposable, error) {
 	return c.value().bus.On[E](handler)
 }
 

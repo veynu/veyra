@@ -216,9 +216,9 @@ dependencies = [
 
 [[package]]
 name = "veynu-event"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9f18bcfeee3ef35f86712034ba5f0ff2bcdeca1f01d110f7eb0e76edbf5c212"
+checksum = "712667c6a1482c732fd56e895fc63af5e27020b0f4b6d4d5a95084a226b50d62"
 dependencies = [
  "parking_lot",
  "scopeguard",

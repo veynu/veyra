@@ -6,10 +6,10 @@ Veyra 让 Go 插件通过同一个上下文访问服务、同步收发类型化�
 
 ## 安装
 
-需要 Go 1.27.0 或更高版本。安装 0.2.0 版本时，在你的 Go 模块中运行以下命令。
+需要 Go 1.27.0 或更高版本。安装 0.3.0 版本时，在你的 Go 模块中运行以下命令。
 
 ```sh
-go get github.com/veynu/veyra/pkg/go@v0.2.0
+go get github.com/veynu/veyra/pkg/go@v0.3.0
 ```
 
 ## 用法
@@ -71,6 +71,8 @@ North online
 `Provide` 按完整的 Go 类型注册服务。服务缺失时，`Get` 允许查询结果为空，`Require` 则返回错误。`On` 注册监听器并返回 `Disposable`。调用该句柄的 `Dispose` 可提前取消订阅。`Emit` 同步调用匹配的监听器。
 
 使用 `Once()` 时，未通过过滤的事件不会消耗监听机会。每次注册独立生效，在首次匹配时先取消订阅，再调用处理函数。即使并发或递归发出事件，每次注册也最多执行一次。
+
+`On` 也接受 `func(E) veyra.Flow`。返回 `veyra.Stop` 会跳过本次事件的其余监听器。返回 `veyra.Continue` 或使用无返回值的回调会继续分发。用 `veyra.ActionFlow` 设置优先级、过滤条件或单次监听。
 
 ## 作用域与生命周期
 
