@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0]
+
+### Breaking Changes
+
+- [`8966228`](https://github.com/veynu/veyra/commit/8966228784b270cacb3c1cc3767eab53785425b5) Update `veynu` and `veynu-event` to 0.6. The re-exported `Disposable` no longer provides `Disposable::is_disposed`. To cancel a registration, call `dispose()` directly.
+
 ## [0.4.0]
 
 ### Breaking Changes
