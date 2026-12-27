@@ -6,10 +6,10 @@ Veyra gives Rust plugins a single context for services, synchronous typed events
 
 ## Installation
 
-Requires Rust 1.95 or later. For version 0.4.0, run this command in your Cargo binary project.
+Requires Rust 1.95 or later. Run this command in your Cargo binary project.
 
 ```sh
-cargo add veyra@0.4.0
+cargo add veyra
 ```
 
 ## Usage

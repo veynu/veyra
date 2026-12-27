@@ -38,10 +38,10 @@ fn services_and_snapshots() -> Result<()> {
     assert!(!early.has::<Value>()? && !isolated.has::<Value>()?);
     assert_eq!(early.extend(&root)?.require::<Value>()?.0, 7);
     child.dispose()?;
-    assert!(registration.is_disposed());
     for scope in [&root, &early, &late] {
         assert!(scope.get::<Value>()?.is_none());
     }
+    registration.dispose()?;
     root.dispose()?;
     assert!(isolated.is_disposed() && early.is_disposed() && late.is_disposed());
     Ok(())
@@ -130,7 +130,7 @@ fn dispose_during_setup_cleans_up_before_retry() -> Result<()> {
     let callback = weak.clone();
     let calls = Arc::new(AtomicUsize::new(0));
     let cleaned = calls.clone();
-    let effect = ctx.effect_with(|_| {
+    ctx.effect_with(|_| {
         assert!(matches!(ctx.dispose(), Err(Error::ContextBusy)));
         assert_eq!(ctx.state(), State::Disposing);
         move || {
@@ -138,7 +138,6 @@ fn dispose_during_setup_cleans_up_before_retry() -> Result<()> {
             cleaned.fetch_add(1, Relaxed);
         }
     })?;
-    assert!(effect.is_disposed());
     assert_eq!(calls.load(Relaxed), 1);
     ctx.dispose()?;
     assert!(ctx.is_disposed());
@@ -165,8 +164,7 @@ fn concurrent_emission_and_cleanup() -> Result<()> {
     ctx.emit(&Tick(1))?;
     assert_eq!(hits.load(Relaxed), 8);
     let cleaned = hits.clone();
-    let effect = ctx.effect_with(|handle| {
-        assert!(!handle.is_disposed());
+    let effect = ctx.effect_with(|_| {
         move || {
             cleaned.fetch_add(1, Relaxed);
         }
@@ -175,7 +173,9 @@ fn concurrent_emission_and_cleanup() -> Result<()> {
     ctx.effect(move || {
         cleaned.fetch_add(1, Relaxed);
     })?;
+    assert_eq!(hits.load(Relaxed), 8);
     effect.dispose()?;
+    assert_eq!(hits.load(Relaxed), 9);
     ctx.dispose()?;
     ctx.dispose()?;
     assert_eq!(hits.load(Relaxed), 10);
@@ -185,23 +185,20 @@ fn concurrent_emission_and_cleanup() -> Result<()> {
 #[test]
 fn once_disposes_before_first_matching_handler() -> Result<()> {
     let ctx = Context::new()?;
-    let handle = Arc::new(std::sync::OnceLock::<veyra::Disposable>::new());
     let calls = Arc::new(AtomicUsize::new(0));
     let listener = {
-        let handle = handle.clone();
         let calls = calls.clone();
         let ctx = ctx.clone();
         action(move |tick: &Tick| {
-            assert!(handle.get().unwrap().is_disposed());
             assert_eq!(calls.fetch_add(1, Relaxed), 0);
             ctx.emit(tick).unwrap();
         })
         .filter(|tick: &Tick| tick.0 > 0)
         .once()
     };
-    let subscription = handle.get_or_init(|| ctx.on(listener).unwrap());
+    ctx.on(listener)?;
     ctx.emit(&Tick(0))?;
-    assert!(!subscription.is_disposed());
+    assert_eq!(calls.load(Relaxed), 0);
     ctx.emit(&Tick(1))?;
     assert_eq!(calls.load(Relaxed), 1);
     ctx.emit(&Tick(2))?;

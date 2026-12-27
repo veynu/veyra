@@ -9,5 +9,5 @@ description = "Context-scoped services, resource lifetimes, and synchronous type
 readme = "README.md"
 
 [dependencies]
-veynu = "0.5.0"
-veynu-event = "0.5.0"
+veynu = "0.6.0"
+veynu-event = "0.6.0"
