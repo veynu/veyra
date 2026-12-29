@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0]
+
+### Breaking Changes
+
+- [`b7b9793`](https://github.com/veynu/veyra/commit/b7b97934c0a3142cde1ee6d6be51a0d4c892a263) Register listeners by payload type with `Context::on` and pass payloads to `Context::emit`. Remove manual `impl Event` blocks and calls to `Event::name()`. All `Send + Sync + 'static` types implement `Event` automatically. Service lookup still uses `Service::name()`.
+
 ## [0.6.0]
 
 ### Breaking Changes
