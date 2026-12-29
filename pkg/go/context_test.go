@@ -20,8 +20,7 @@ func check(t *testing.T, e error) {
 
 func root(t *testing.T) veyra.Context {
 	t.Helper()
-	c, e := veyra.New()
-	check(t, e)
+	c := veyra.New()
 	t.Cleanup(func() { check(t, c.Dispose()) })
 	return c
 }
@@ -68,33 +67,37 @@ func TestScopes(t *testing.T) {
 	}
 }
 
-func TestRegistryConflict(t *testing.T) {
+func TestIndependentEmitters(t *testing.T) {
 	c, b := root(t), root(t)
 	_, e := b.Provide(42)
 	check(t, e)
-	if _, e := c.Extend(b); !errors.Is(e, veyra.ErrDuplicateService) {
-		t.Fatal(e)
-	}
-	if ok, e := c.Has[int](); ok || e != nil {
-		t.Fatal(ok, e)
-	}
+	var got []int
+	_, e = c.On[int](func(n int) { got = append(got, n) })
+	check(t, e)
+	_, e = b.On[int](func(n int) { got = append(got, -n) })
+	check(t, e)
 	link, e := c.Join(b)
 	check(t, e)
 	if v, e := c.Require[int](); v != 42 || e != nil {
 		t.Fatal(v, e)
 	}
-	for range 10 {
-		if _, e := c.Child(); !errors.Is(e, veyra.ErrDuplicateService) {
-			t.Fatalf("child: %v", e)
-		}
-	}
+	child, e := c.Child()
+	check(t, e)
+	check(t, child.Emit(1))
 	check(t, link.Dispose())
 	if ok, e := c.Has[int](); ok || e != nil {
 		t.Fatal(ok, e)
 	}
-	child, e := c.Child()
+	x, e := c.Extend(b)
 	check(t, e)
-	check(t, child.Emit(1))
+	if v, e := x.Require[int](); v != 42 || e != nil {
+		t.Fatal(v, e)
+	}
+	check(t, x.Emit(2))
+	check(t, b.Emit(3))
+	if !slices.Equal(got, []int{1, 2, -3}) {
+		t.Fatal(got)
+	}
 }
 
 func TestEvents(t *testing.T) {
@@ -117,6 +120,12 @@ func TestEvents(t *testing.T) {
 	check(t, f.Emit(2))
 	check(t, c.Emit(3))
 	check(t, child.Dispose())
+	if _, e := child.On[int](even); !errors.Is(e, veyra.ErrContextInactive) {
+		t.Fatal(e)
+	}
+	if e := child.Emit(4); !errors.Is(e, veyra.ErrContextInactive) {
+		t.Fatal(e)
+	}
 	check(t, c.Emit(4))
 	if !slices.Equal(got, []int{-2, 2, 3, 4}) {
 		t.Fatal(got)
@@ -150,8 +159,7 @@ func TestWeakAndEffects(t *testing.T) {
 
 func TestWeakDoesNotRetain(t *testing.T) {
 	w := func() veyra.WeakContext {
-		c, e := veyra.New()
-		check(t, e)
+		c := veyra.New()
 		return c.Downgrade()
 	}()
 	for range 10 {
@@ -218,38 +226,34 @@ func assertReachable(t *testing.T, w veyra.WeakContext) {
 
 func TestCallbackLifetime(t *testing.T) {
 	t.Run("Emit", func(t *testing.T) {
-		c, err := veyra.New()
-		check(t, err)
+		c := veyra.New()
 		w := c.Downgrade()
-		_, err = c.On[int](func(int) { assertReachable(t, w) })
+		_, err := c.On[int](func(int) { assertReachable(t, w) })
 		check(t, err)
 		check(t, c.Emit(1))
 	})
 	t.Run("EffectWith", func(t *testing.T) {
-		c, err := veyra.New()
-		check(t, err)
+		c := veyra.New()
 		w := c.Downgrade()
-		_, err = c.EffectWith(func(veyra.Disposable) func() {
+		_, err := c.EffectWith(func(veyra.Disposable) func() {
 			assertReachable(t, w)
 			return func() {}
 		})
 		check(t, err)
 	})
 	t.Run("Dispose", func(t *testing.T) {
-		c, err := veyra.New()
-		check(t, err)
+		c := veyra.New()
 		w := c.Downgrade()
-		_, err = c.Effect(func() { assertReachable(t, w) })
+		_, err := c.Effect(func() { assertReachable(t, w) })
 		check(t, err)
 		check(t, c.Dispose())
 	})
 }
 
 func TestDisposeDuringSetup(t *testing.T) {
-	c, err := veyra.New()
-	check(t, err)
+	c := veyra.New()
 	cleaned := 0
-	_, err = c.EffectWith(func(veyra.Disposable) func() {
+	_, err := c.EffectWith(func(veyra.Disposable) func() {
 		if err := c.Dispose(); !errors.Is(err, veyra.ErrContextBusy) {
 			t.Fatalf("dispose during setup: %v", err)
 		}

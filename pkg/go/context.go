@@ -28,126 +28,112 @@ var (
 	ErrContextBusy      = veynu.ErrContextBusy
 )
 
-type inner struct {
-	base veynu.Context
-	bus  event.Bus
+type Context struct {
+	base    veynu.Context
+	emitter *event.Emitter
 }
 
-type Context struct{ inner *inner }
-
-type WeakContext struct{ ptr weak.Pointer[inner] }
-
-func (c Context) value() *inner {
-	if c.inner == nil {
-		return &inner{}
-	}
-	return c.inner
+type WeakContext struct {
+	base    veynu.WeakContext
+	emitter weak.Pointer[event.Emitter]
 }
 
-func (c Context) Downgrade() WeakContext { return WeakContext{weak.Make(c.inner)} }
+func (c Context) Downgrade() WeakContext {
+	return WeakContext{base: c.base.Downgrade(), emitter: weak.Make(c.emitter)}
+}
 
 func (w WeakContext) Upgrade() (Context, bool) {
-	p := w.ptr.Value()
-	return Context{p}, p != nil
+	base, ok := w.base.Upgrade()
+	emitter := w.emitter.Value()
+	if !ok || emitter == nil {
+		return Context{}, false
+	}
+	return Context{base: base, emitter: emitter}, true
 }
 
-func New() (Context, error) {
-	base := veynu.New()
-	bus, err := event.New(base)
-	if err != nil {
-		_ = base.Dispose()
-		return Context{}, err
-	}
-	return Context{&inner{base: base, bus: bus}}, nil
+func New() Context {
+	return Context{base: veynu.New(), emitter: event.New()}
 }
 
 func (c Context) Child() (Context, error) {
-	base, err := c.value().base.Child()
+	base, err := c.base.Child()
 	if err != nil {
 		return Context{}, err
 	}
-	bus, err := event.New(base)
-	if err != nil {
-		_ = base.Dispose()
-		return Context{}, err
-	}
-	return Context{&inner{base: base, bus: bus}}, nil
+	return Context{base: base, emitter: c.emitter}, nil
 }
 
 func (c Context) Isolate() (Context, error) {
-	base, err := c.value().base.Isolate()
+	base, err := c.base.Isolate()
 	if err != nil {
 		return Context{}, err
 	}
-	bus, err := event.New(base)
-	if err != nil {
-		_ = base.Dispose()
-		return Context{}, err
-	}
-	return Context{&inner{base: base, bus: bus}}, nil
+	return Context{base: base, emitter: event.New()}, nil
 }
 
 func (c Context) Fork() (Context, error) {
-	base, err := c.value().base.Fork()
+	base, err := c.base.Fork()
 	if err != nil {
 		return Context{}, err
 	}
-	bus, err := event.New(base)
-	if err != nil {
-		_ = base.Dispose()
-		return Context{}, err
-	}
-	return Context{&inner{base: base, bus: bus}}, nil
+	return Context{base: base, emitter: c.emitter}, nil
 }
 
 func (c Context) Extend(source Context) (Context, error) {
-	if err := c.value().base.Extend(source.value().base); err != nil {
+	if err := c.base.Extend(source.base); err != nil {
 		return Context{}, err
 	}
 	return c, nil
 }
 
 func (c Context) Join(other Context) (Disposable, error) {
-	return c.value().base.Join(other.value().base)
+	return c.base.Join(other.base)
 }
 
 func Action[E any](handler func(E)) Responder[E] { return event.Action(handler) }
 
 func ActionFlow[E any](handler func(E) Flow) Responder[E] { return event.ActionFlow(handler) }
 
-func (c Context) State() State { return c.value().base.State() }
+func (c Context) State() State { return c.base.State() }
 
-func (c Context) IsActive() bool { return c.value().base.IsActive() }
+func (c Context) IsActive() bool { return c.base.IsActive() }
 
-func (c Context) IsDisposed() bool { return c.value().base.IsDisposed() }
+func (c Context) IsDisposed() bool { return c.base.IsDisposed() }
 
 func (c Context) Dispose() error {
 	defer runtime.KeepAlive(c)
-	return c.value().base.Dispose()
+	return c.base.Dispose()
 }
 
-func (c Context) Effect(cleanup func()) (Disposable, error) { return c.value().base.Effect(cleanup) }
+func (c Context) Effect(cleanup func()) (Disposable, error) { return c.base.Effect(cleanup) }
 
 func (c Context) EffectWith(setup func(Disposable) func()) (Disposable, error) {
 	defer runtime.KeepAlive(c)
-	return c.value().base.EffectWith(setup)
+	return c.base.EffectWith(setup)
 }
 
-func (c Context) Provide[T any](value T) (Disposable, error) { return c.value().base.Provide[T](value) }
+func (c Context) Provide[T any](value T) (Disposable, error) { return c.base.Provide[T](value) }
 
-func (c Context) Get[T any]() (T, bool, error) { return c.value().base.Get[T]() }
+func (c Context) Get[T any]() (T, bool, error) { return c.base.Get[T]() }
 
-func (c Context) Require[T any]() (T, error) { return c.value().base.Require[T]() }
+func (c Context) Require[T any]() (T, error) { return c.base.Require[T]() }
 
-func (c Context) Has[T any]() (bool, error) { return c.value().base.Has[T]() }
+func (c Context) Has[T any]() (bool, error) { return c.base.Has[T]() }
 
 func (c Context) On[E any, H interface {
 	func(E) | func(E) Flow | Responder[E]
 }](handler H) (Disposable, error) {
-	return c.value().bus.On[E](handler)
+	if c.emitter == nil {
+		return Disposable{}, ErrContextInactive
+	}
+	return c.emitter.On[E](c.base, handler)
 }
 
 func (c Context) Emit[E any](e E) error {
 	defer runtime.KeepAlive(c)
-	return c.value().bus.Emit[E](e)
+	if !c.IsActive() {
+		return ErrContextInactive
+	}
+	c.emitter.Emit[E](e)
+	return nil
 }

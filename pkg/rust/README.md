@@ -36,7 +36,7 @@ impl Event for Reading {
 }
 
 fn main() -> veyra::Result<()> {
-    let app = Context::new()?;
+    let app = Context::new();
     app.provide(Arc::new(Station("North")))?;
     let plugin = app.child()?;
     let station = plugin.require::<Station>()?;
@@ -64,7 +64,7 @@ North online
 
 ## Services and events
 
-`provide` registers a service by its `Service` name. `get` allows a missing service. `require` returns an error if it is missing. `on` returns a `Disposable`. Call `dispose` on it to unsubscribe early. `emit` calls matching listeners synchronously.
+`provide` registers a service by its `Service` name. `get` allows a missing service. `require` returns an error if it is missing. The stable name returned by `Event::name` selects the listeners. A listener runs only if the concrete event type also matches. `on` returns a `Disposable`. Call `dispose` on it to unsubscribe early. `emit` calls matching listeners synchronously.
 
 With `once()`, rejected events leave the listener active. Each registration unsubscribes before its handler runs on the first match, so even concurrent or recursive emissions invoke it at most once.
 
@@ -76,13 +76,13 @@ Scope determines visibility. Lifetime determines cleanup. Call `dispose` explici
 
 If `dispose` returns `Error::ContextBusy` because a setup or cleanup callback is still running, wait for it to finish and retry `dispose`. Never wait inside the callback.
 
-- `child` shares the service scope and event registry with a separate lifetime.
-- `isolate` starts with a separate service scope and event registry.
-- `fork` takes a snapshot of local service registrations and shares the event registry.
-- `extend` imports local registrations from another scope. Independent event registries can conflict.
-- `join` adds a live link for service lookup. Existing event buses keep their bindings. Creating a child after joining independent registries can fail.
+- `child` shares the service scope and event emitter with a separate lifetime.
+- `isolate` starts with a separate service scope and event emitter.
+- `fork` takes a snapshot of local service registrations and shares the event emitter.
+- `extend` imports local service registrations from another scope.
+- `join` adds a live link for service lookup. Both operations preserve each scope’s event emitter.
 
-`downgrade` creates a weak reference. As long as a strong `Context` handle exists, `upgrade` returns a full Veyra `Context` with event methods. `is_active` reports only a snapshot of the current state.
+`downgrade` creates a weak reference. Even after disposal, `upgrade` returns a `Context` if the original service scope, lifetime, and event emitter are all still alive. `is_active` reports only a snapshot of the current state.
 
 ## License
 

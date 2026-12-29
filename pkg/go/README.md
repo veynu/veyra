@@ -6,10 +6,10 @@ Veyra gives Go plugins a single context for services, synchronous typed events, 
 
 ## Installation
 
-Requires Go 1.27.0 or later. For version 0.3.0, run this command in your Go module.
+Requires Go 1.27.0 or later. Run this command in your Go module.
 
 ```sh
-go get github.com/veynu/veyra/pkg/go@v0.3.0
+go get github.com/veynu/veyra/pkg/go
 ```
 
 ## Usage
@@ -35,9 +35,8 @@ func check(err error) {
 }
 
 func main() {
-	app, err := veyra.New()
-	check(err)
-	_, err = app.Provide(Station("North"))
+	app := veyra.New()
+	_, err := app.Provide(Station("North"))
 	check(err)
 	plugin, err := app.Child()
 	check(err)
@@ -68,7 +67,7 @@ North online
 
 ## Services and events
 
-`Provide` registers a service by its exact Go type. `Get` allows a missing service. `Require` returns an error if it is missing. `On` returns a `Disposable`. Call `Dispose` on it to unsubscribe early. `Emit` calls matching listeners synchronously.
+`Provide` registers a service by its exact Go type. `Get` allows a missing service. `Require` returns an error if it is missing. `On` returns a `Disposable`. Call `Dispose` on it to unsubscribe early. `Emit` calls matching listeners synchronously. Both `On` and `Emit` return `veyra.ErrContextInactive` on an inactive context.
 
 With `Once()`, rejected events leave the listener active. Each registration unsubscribes before its handler runs on the first match, so even concurrent or recursive emissions invoke it at most once.
 
@@ -80,13 +79,13 @@ Scope determines visibility. Lifetime determines cleanup. Call `Dispose` explici
 
 If `Dispose` returns `ErrContextBusy` because a setup or cleanup callback is still running, wait for it to finish and retry `Dispose`. Never wait inside the callback.
 
-- `Child` shares the service scope and event registry with a separate lifetime.
-- `Isolate` starts with a separate service scope and event registry.
-- `Fork` takes a snapshot of local service registrations and shares the event registry.
-- `Extend` imports local registrations from another scope. Independent event registries can conflict.
-- `Join` adds a live link for service lookup. Existing event buses keep their bindings. Creating a child after joining independent registries can fail.
+- `Child` shares the service scope and event emitter with a separate lifetime.
+- `Isolate` starts with a separate service scope and event emitter.
+- `Fork` takes a snapshot of local service registrations and shares the event emitter.
+- `Extend` imports only local service registrations from another scope.
+- `Join` adds a live link for service lookup. Both operations leave the emitter unchanged.
 
-`Downgrade` creates a weak reference. As long as a strong `Context` handle exists, `Upgrade` returns a full Veyra `Context` with event methods. `IsActive` reports only a snapshot of the current state.
+Keep the contexts that own subscriptions alive. `Downgrade` creates a weak reference. `Upgrade` succeeds only while the underlying scope, lifetime, and emitter are all still available. It can succeed even after disposal. Use `IsActive` to check the current state.
 
 ## License
 

@@ -2,7 +2,7 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering::Relaxed},
 };
-use veyra::{Context, Error, Event, Result, Service, SmolStr, State, action};
+use veyra::{Action, Context, Error, Event, Flow, Result, Service, SmolStr, State, action};
 
 struct Value(u32);
 
@@ -20,9 +20,17 @@ impl Event for Tick {
     }
 }
 
+struct OtherTick;
+
+impl Event for OtherTick {
+    fn name() -> SmolStr {
+        Tick::name()
+    }
+}
+
 #[test]
 fn services_and_snapshots() -> Result<()> {
-    let root = Context::new()?;
+    let root = Context::new();
     let child = root.child()?;
     let isolated = root.isolate()?;
     let early = root.fork()?;
@@ -48,32 +56,36 @@ fn services_and_snapshots() -> Result<()> {
 }
 
 #[test]
-fn independent_registries_conflict_and_unlink_recovers() -> Result<()> {
-    let root = Context::new()?;
-    let other = Context::new()?;
+fn join_and_extend_share_services_only() -> Result<()> {
+    let root = Context::default();
+    let other = Context::new();
     other.provide(Arc::new(Value(9)))?;
-    assert!(
-        matches!(root.extend(&other), Err(Error::DuplicateService(name)) if name == "veynu.event")
-    );
-    assert!(!root.has::<Value>()?);
+    let hits = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&hits);
+    root.on(move |tick: &Tick| {
+        seen.fetch_add(tick.0 as usize, Relaxed);
+    })?;
     let link = root.join(&other)?;
-    assert_eq!(root.require::<Value>()?.0, 9);
-    for _ in 0..8 {
-        assert!(
-            matches!(root.child(), Err(Error::DuplicateService(name)) if name == "veynu.event")
-        );
-    }
-    link.dispose()?;
-    assert!(!root.has::<Value>()?);
     let child = root.child()?;
+    assert_eq!(child.require::<Value>()?.0, 9);
+    child.emit(&Tick(1))?;
+    other.emit(&Tick(2))?;
+    assert_eq!(hits.load(Relaxed), 1);
+    link.dispose()?;
+    assert!(!root.has::<Value>()? && !child.has::<Value>()?);
+    assert_eq!(root.extend(&other)?, root);
+    assert_eq!(child.require::<Value>()?.0, 9);
+    other.emit(&Tick(2))?;
+    assert_eq!(hits.load(Relaxed), 1);
     root.dispose()?;
     assert!(child.is_disposed() && other.is_active());
     Ok(())
 }
 
 #[test]
-fn weak_upgrade_preserves_original_bus() -> Result<()> {
-    let ctx = Context::new()?;
+fn weak_upgrade_preserves_original_emitter() -> Result<()> {
+    let parent = Context::new();
+    let ctx = parent.child()?;
     let weak = ctx.downgrade();
     let hits = Arc::new(AtomicUsize::new(0));
     let seen = hits.clone();
@@ -82,10 +94,10 @@ fn weak_upgrade_preserves_original_bus() -> Result<()> {
         assert!(callback.upgrade().unwrap().is_active());
         seen.fetch_add(1, Relaxed);
     })?;
-    let other = Context::new()?;
+    let other = Context::new();
     let _link = ctx.join(&other)?;
-    let upgraded = weak.upgrade().unwrap();
     drop(ctx);
+    let upgraded = weak.upgrade().unwrap();
     upgraded.emit(&Tick(0))?;
     assert_eq!(hits.load(Relaxed), 1);
     upgraded.dispose()?;
@@ -97,14 +109,14 @@ fn weak_upgrade_preserves_original_bus() -> Result<()> {
     assert!(matches!(upgraded.child(), Err(Error::ContextInactive)));
     drop(upgraded);
     assert!(weak.upgrade().is_none());
-    let expired = Context::new()?.downgrade();
+    let expired = Context::new().downgrade();
     assert!(expired.upgrade().is_none());
     Ok(())
 }
 
 #[test]
 fn scoped_filters_and_priority() -> Result<()> {
-    let ctx = Context::new()?;
+    let ctx = Context::new();
     let child = ctx.child()?;
     let log = Arc::new(Mutex::new(Vec::new()));
     for (priority, label) in [(0, "low"), (2, "first"), (2, "second")] {
@@ -116,6 +128,8 @@ fn scoped_filters_and_priority() -> Result<()> {
     }
     ctx.emit(&Tick(0))?;
     ctx.isolate()?.emit(&Tick(1))?;
+    ctx.emit(&OtherTick)?;
+    assert!(log.lock().unwrap().is_empty());
     ctx.fork()?.emit(&Tick(1))?;
     child.dispose()?;
     ctx.emit(&Tick(1))?;
@@ -125,7 +139,7 @@ fn scoped_filters_and_priority() -> Result<()> {
 
 #[test]
 fn dispose_during_setup_cleans_up_before_retry() -> Result<()> {
-    let ctx = Context::new()?;
+    let ctx = Context::new();
     let weak = ctx.downgrade();
     let callback = weak.clone();
     let calls = Arc::new(AtomicUsize::new(0));
@@ -148,8 +162,31 @@ fn dispose_during_setup_cleans_up_before_retry() -> Result<()> {
 }
 
 #[test]
+fn disposing_during_registration_cancels_the_listener() -> Result<()> {
+    struct Cancel(Context);
+
+    impl Action<Tick> for Cancel {
+        fn priority(&self) -> i32 {
+            assert!(matches!(self.0.dispose(), Err(Error::ContextBusy)));
+            0
+        }
+
+        fn handle(&self, _: &Tick) -> Flow {
+            panic!("cancelled listener ran");
+        }
+    }
+
+    let root = Context::new();
+    let child = root.child()?;
+    child.on(Cancel(child.clone()))?;
+    root.emit(&Tick(1))?;
+    child.dispose()?;
+    root.dispose()
+}
+
+#[test]
 fn concurrent_emission_and_cleanup() -> Result<()> {
-    let ctx = Context::new()?;
+    let ctx = Context::new();
     let hits = Arc::new(AtomicUsize::new(0));
     let seen = hits.clone();
     let subscription = ctx.on(move |_: &Tick| {
@@ -184,7 +221,7 @@ fn concurrent_emission_and_cleanup() -> Result<()> {
 
 #[test]
 fn once_disposes_before_first_matching_handler() -> Result<()> {
-    let ctx = Context::new()?;
+    let ctx = Context::new();
     let calls = Arc::new(AtomicUsize::new(0));
     let listener = {
         let calls = calls.clone();
@@ -197,6 +234,7 @@ fn once_disposes_before_first_matching_handler() -> Result<()> {
         .once()
     };
     ctx.on(listener)?;
+    ctx.emit(&OtherTick)?;
     ctx.emit(&Tick(0))?;
     assert_eq!(calls.load(Relaxed), 0);
     ctx.emit(&Tick(1))?;
@@ -208,7 +246,7 @@ fn once_disposes_before_first_matching_handler() -> Result<()> {
 
 #[test]
 fn concurrent_once_registrations_are_independent() -> Result<()> {
-    let ctx = Context::new()?;
+    let ctx = Context::new();
     let calls = [Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0))];
     for count in &calls {
         let count = count.clone();

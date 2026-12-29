@@ -1,114 +1,121 @@
-use std::sync::{Arc, Weak};
+use std::{
+    fmt,
+    sync::{Arc, Weak},
+};
 
 pub use veynu::{Disposable, Error, Result, Service, SmolStr, State};
-use veynu_event::EventBus;
+use veynu_event::EventEmitter;
 pub use veynu_event::{Action, ActionBuilder, Event, Flow, action};
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Context {
-    inner: Arc<Inner>,
+    base: veynu::Context,
+    emitter: Arc<EventEmitter>,
 }
 
-struct Inner {
-    base: veynu::Context,
-    bus: EventBus,
+impl PartialEq for Context {
+    fn eq(&self, other: &Self) -> bool {
+        self.base == other.base
+    }
+}
+
+impl Eq for Context {}
+
+impl fmt::Debug for Context {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.base.fmt(f)
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct WeakContext {
-    inner: Weak<Inner>,
+    base: veynu::WeakContext,
+    emitter: Weak<EventEmitter>,
 }
 
 impl WeakContext {
     pub fn upgrade(&self) -> Option<Context> {
-        self.inner.upgrade().map(|inner| Context { inner })
+        Some(Context {
+            base: self.base.upgrade()?,
+            emitter: self.emitter.upgrade()?,
+        })
     }
 }
 
 impl Context {
-    pub fn new() -> Result<Self> {
-        let base = veynu::Context::new();
-        let bus = EventBus::new(&base)?;
-        Ok(Self {
-            inner: Arc::new(Inner { base, bus }),
-        })
+    pub fn new() -> Self {
+        Self::default()
     }
 
     pub fn downgrade(&self) -> WeakContext {
         WeakContext {
-            inner: Arc::downgrade(&self.inner),
+            base: self.base.downgrade(),
+            emitter: Arc::downgrade(&self.emitter),
         }
     }
 
     pub fn state(&self) -> State {
-        self.inner.base.state()
+        self.base.state()
     }
 
     pub fn is_active(&self) -> bool {
-        self.inner.base.is_active()
+        self.base.is_active()
     }
 
     pub fn is_disposed(&self) -> bool {
-        self.inner.base.is_disposed()
+        self.base.is_disposed()
     }
 
     pub fn child(&self) -> Result<Self> {
-        let base = self.inner.base.child()?;
-        let bus = EventBus::new(&base).inspect_err(|_| {
-            let _ = base.dispose();
-        })?;
         Ok(Self {
-            inner: Arc::new(Inner { base, bus }),
+            base: self.base.child()?,
+            emitter: Arc::clone(&self.emitter),
         })
     }
 
     pub fn isolate(&self) -> Result<Self> {
-        let base = self.inner.base.isolate()?;
-        let bus = EventBus::new(&base).inspect_err(|_| {
-            let _ = base.dispose();
-        })?;
         Ok(Self {
-            inner: Arc::new(Inner { base, bus }),
+            base: self.base.isolate()?,
+            emitter: Arc::default(),
         })
     }
 
     pub fn extend(&self, source: &Self) -> Result<Self> {
-        self.inner.base.extend(&source.inner.base)?;
-        Ok(self.clone())
+        Ok(Self {
+            base: self.base.extend(&source.base)?,
+            emitter: Arc::clone(&self.emitter),
+        })
     }
 
     pub fn fork(&self) -> Result<Self> {
-        let base = self.inner.base.fork()?;
-        let bus = EventBus::new(&base).inspect_err(|_| {
-            let _ = base.dispose();
-        })?;
         Ok(Self {
-            inner: Arc::new(Inner { base, bus }),
+            base: self.base.fork()?,
+            emitter: Arc::clone(&self.emitter),
         })
     }
 
     pub fn join(&self, other: &Self) -> Result<Disposable> {
-        self.inner.base.join(&other.inner.base)
+        self.base.join(&other.base)
     }
 
     pub fn provide<S: Service + ?Sized>(&self, service: Arc<S>) -> Result<Disposable> {
-        self.inner.base.provide(service)
+        self.base.provide(service)
     }
 
     pub fn get<S: Service + ?Sized>(&self) -> Result<Option<Arc<S>>> {
-        self.inner.base.get::<S>()
+        self.base.get::<S>()
     }
 
     pub fn has<S: Service + ?Sized>(&self) -> Result<bool> {
-        self.inner.base.has::<S>()
+        self.base.has::<S>()
     }
 
     pub fn require<S: Service + ?Sized>(&self) -> Result<Arc<S>> {
-        self.inner.base.require::<S>()
+        self.base.require::<S>()
     }
 
     pub fn effect(&self, effect: impl FnOnce() + Send + 'static) -> Result<Disposable> {
-        self.inner.base.effect(effect)
+        self.base.effect(effect)
     }
 
     pub fn effect_with<F, D>(&self, setup: F) -> Result<Disposable>
@@ -116,18 +123,22 @@ impl Context {
         F: FnOnce(Disposable) -> D,
         D: FnOnce() + Send + 'static,
     {
-        self.inner.base.effect_with(setup)
+        self.base.effect_with(setup)
     }
 
     pub fn dispose(&self) -> Result<()> {
-        self.inner.base.dispose()
+        self.base.dispose()
     }
 
     pub fn on<E: Event>(&self, action: impl Action<E>) -> Result<Disposable> {
-        self.inner.bus.on(action)
+        self.emitter.on(&self.base, action)
     }
 
     pub fn emit<E: Event>(&self, event: &E) -> Result<()> {
-        self.inner.bus.emit(event)
+        if !self.base.is_active() {
+            return Err(Error::ContextInactive);
+        }
+        self.emitter.emit(event);
+        Ok(())
     }
 }

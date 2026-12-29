@@ -6,10 +6,10 @@ Veyra 让 Go 插件通过同一个上下文访问服务、同步收发类型化�
 
 ## 安装
 
-需要 Go 1.27.0 或更高版本。安装 0.3.0 版本时，在你的 Go 模块中运行以下命令。
+需要 Go 1.27.0 或更高版本。在你的 Go 模块中运行以下命令。
 
 ```sh
-go get github.com/veynu/veyra/pkg/go@v0.3.0
+go get github.com/veynu/veyra/pkg/go
 ```
 
 ## 用法
@@ -35,9 +35,8 @@ func check(err error) {
 }
 
 func main() {
-	app, err := veyra.New()
-	check(err)
-	_, err = app.Provide(Station("North"))
+	app := veyra.New()
+	_, err := app.Provide(Station("North"))
 	check(err)
 	plugin, err := app.Child()
 	check(err)
@@ -68,7 +67,7 @@ North online
 
 ## 服务与事件
 
-`Provide` 按完整的 Go 类型注册服务。服务缺失时，`Get` 允许查询结果为空，`Require` 则返回错误。`On` 注册监听器并返回 `Disposable`。调用该句柄的 `Dispose` 可提前取消订阅。`Emit` 同步调用匹配的监听器。
+`Provide` 按完整的 Go 类型注册服务。服务缺失时，`Get` 允许查询结果为空，`Require` 则返回错误。`On` 注册监听器并返回 `Disposable`。调用该句柄的 `Dispose` 可提前取消订阅。`Emit` 同步调用匹配的监听器。上下文失效后，`On` 和 `Emit` 都返回 `veyra.ErrContextInactive`。
 
 使用 `Once()` 时，未通过过滤的事件不会消耗监听机会。每次注册独立生效，在首次匹配时先取消订阅，再调用处理函数。即使并发或递归发出事件，每次注册也最多执行一次。
 
@@ -80,13 +79,13 @@ North online
 
 如果初始化或清理回调尚未结束，`Dispose` 可能返回 `ErrContextBusy`。请在回调外等待其执行完毕，再重试 `Dispose`。
 
-- `Child` 共享服务作用域和事件注册表，生命周期独立。
-- `Isolate` 使用独立的服务作用域和事件注册表。
-- `Fork` 为本地服务注册创建快照，共享事件注册表。
-- `Extend` 导入另一个作用域的本地注册。独立的事件注册表可能发生冲突。
-- `Join` 动态关联另一个作用域以查询服务。已有事件总线保持原有绑定。关联独立的事件注册表后，创建子上下文可能失败。
+- `Child` 共享服务作用域和事件发射器，生命周期独立。
+- `Isolate` 使用独立的服务作用域和事件发射器。
+- `Fork` 为本地服务注册创建快照，共享事件发射器。
+- `Extend` 只导入另一个作用域的本地服务注册。
+- `Join` 只为服务查询建立动态关联。两种操作都不会改变事件发射器。
 
-`Downgrade` 创建弱引用。只要还有 `Context` 强引用，`Upgrade` 就能返回支持事件操作的完整 Veyra `Context`。`IsActive` 只反映调用时的状态。
+请保留持有订阅的上下文。`Downgrade` 创建弱引用。只有底层作用域、生命周期和事件发射器都仍然存在时，`Upgrade` 才能成功。已释放的上下文也可能升级成功。用 `IsActive` 查询当前状态。
 
 ## 许可证
 

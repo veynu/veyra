@@ -36,7 +36,7 @@ impl Event for Reading {
 }
 
 fn main() -> veyra::Result<()> {
-    let app = Context::new()?;
+    let app = Context::new();
     app.provide(Arc::new(Station("North")))?;
     let plugin = app.child()?;
     let station = plugin.require::<Station>()?;
@@ -64,7 +64,7 @@ North online
 
 ## 服务与事件
 
-`provide` 按 `Service` 名称注册服务。服务缺失时，`get` 允许查询结果为空，`require` 则返回错误。`on` 注册监听器并返回 `Disposable`。调用该句柄的 `dispose` 可提前取消订阅。`emit` 同步调用匹配的监听器。
+`provide` 按 `Service` 名称注册服务。服务缺失时，`get` 允许查询结果为空，`require` 则返回错误。`Event::name` 返回的稳定名称用于选择监听器。只有具体事件类型也匹配时，监听器才会执行。`on` 注册监听器并返回 `Disposable`。调用该句柄的 `dispose` 可提前取消订阅。`emit` 同步调用匹配的监听器。
 
 使用 `once()` 时，未通过过滤的事件不会消耗监听机会。每次注册独立生效，在首次匹配时先取消订阅，再调用处理函数。即使并发或递归发出事件，每次注册也最多执行一次。
 
@@ -76,13 +76,13 @@ North online
 
 如果初始化或清理回调尚未结束，`dispose` 可能返回 `Error::ContextBusy`。请在回调外等待其执行完毕，再重试 `dispose`。
 
-- `child` 共享服务作用域和事件注册表，生命周期独立。
-- `isolate` 使用独立的服务作用域和事件注册表。
-- `fork` 为本地服务注册创建快照，共享事件注册表。
-- `extend` 导入另一个作用域的本地注册。独立的事件注册表可能发生冲突。
-- `join` 动态关联另一个作用域以查询服务。已有事件总线保持原有绑定。关联独立的事件注册表后，创建子上下文可能失败。
+- `child` 共享服务作用域和事件发射器，生命周期独立。
+- `isolate` 使用独立的服务作用域和事件发射器。
+- `fork` 为本地服务注册创建快照，共享事件发射器。
+- `extend` 导入另一个作用域的本地服务注册。
+- `join` 动态关联另一个作用域以查询服务。两种操作都保留各自的事件发射器。
 
-`downgrade` 创建弱引用。只要还有 `Context` 强引用，`upgrade` 就能返回支持事件操作的完整 Veyra `Context`。`is_active` 只反映调用时的状态。
+`downgrade` 创建弱引用。即使已调用 `dispose`，只要原有的服务作用域、生命周期对象和事件发射器都还存在，`upgrade` 就能返回 `Context`。`is_active` 只反映调用时的状态。
 
 ## 许可证
 
