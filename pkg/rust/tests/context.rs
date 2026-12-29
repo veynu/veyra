@@ -2,7 +2,7 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering::Relaxed},
 };
-use veyra::{Action, Context, Error, Event, Flow, Result, Service, SmolStr, State, action};
+use veyra::{Action, Context, Error, Flow, Result, Service, SmolStr, State, action};
 
 struct Value(u32);
 
@@ -14,19 +14,7 @@ impl Service for Value {
 
 struct Tick(u32);
 
-impl Event for Tick {
-    fn name() -> SmolStr {
-        "tick".into()
-    }
-}
-
 struct OtherTick;
-
-impl Event for OtherTick {
-    fn name() -> SmolStr {
-        Tick::name()
-    }
-}
 
 #[test]
 fn services_and_snapshots() -> Result<()> {

@@ -10,4 +10,4 @@ readme = "README.md"
 
 [dependencies]
 veynu = "0.6.0"
-veynu-event = { version = "0.7.0" }
+veynu-event = { version = "0.8.0" }

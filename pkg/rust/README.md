@@ -18,7 +18,7 @@ Save this code in `src/main.rs`. The plugin reads the station name from the pare
 
 ```rust
 use std::sync::Arc;
-use veyra::{Context, Event, Service, SmolStr};
+use veyra::{Context, Service, SmolStr};
 
 struct Station(&'static str);
 struct Reading(i32);
@@ -26,12 +26,6 @@ struct Reading(i32);
 impl Service for Station {
     fn name() -> SmolStr {
         "station".into()
-    }
-}
-
-impl Event for Reading {
-    fn name() -> SmolStr {
-        "reading".into()
     }
 }
 
@@ -64,7 +58,9 @@ North online
 
 ## Services and events
 
-`provide` registers a service by its `Service` name. `get` allows a missing service. `require` returns an error if it is missing. The stable name returned by `Event::name` selects the listeners. A listener runs only if the concrete event type also matches. `on` returns a `Disposable`. Call `dispose` on it to unsubscribe early. `emit` calls matching listeners synchronously.
+`provide` registers a service by its `Service` name. `get` allows a missing service. `require` returns an error if it is missing.
+
+Every `Send + Sync + 'static` type automatically implements `Event`. Listeners match by concrete type. Type aliases share listeners with the original type. Use a newtype for separate dispatch. `on` returns a `Disposable`. Call `dispose` on it to unsubscribe early. `emit` calls matching listeners synchronously.
 
 With `once()`, rejected events leave the listener active. Each registration unsubscribes before its handler runs on the first match, so even concurrent or recursive emissions invoke it at most once.
 

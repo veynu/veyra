@@ -18,7 +18,7 @@ cargo add veyra
 
 ```rust
 use std::sync::Arc;
-use veyra::{Context, Event, Service, SmolStr};
+use veyra::{Context, Service, SmolStr};
 
 struct Station(&'static str);
 struct Reading(i32);
@@ -26,12 +26,6 @@ struct Reading(i32);
 impl Service for Station {
     fn name() -> SmolStr {
         "station".into()
-    }
-}
-
-impl Event for Reading {
-    fn name() -> SmolStr {
-        "reading".into()
     }
 }
 
@@ -64,7 +58,9 @@ North online
 
 ## 服务与事件
 
-`provide` 按 `Service` 名称注册服务。服务缺失时，`get` 允许查询结果为空，`require` 则返回错误。`Event::name` 返回的稳定名称用于选择监听器。只有具体事件类型也匹配时，监听器才会执行。`on` 注册监听器并返回 `Disposable`。调用该句柄的 `dispose` 可提前取消订阅。`emit` 同步调用匹配的监听器。
+`provide` 按 `Service` 名称注册服务。服务缺失时，`get` 允许查询结果为空，`require` 则返回错误。
+
+所有满足 `Send + Sync + 'static` 的类型都会自动实现 `Event`。监听器按具体类型匹配。类型别名与原类型共享监听器。需要独立分发时，请使用新类型（newtype）。`on` 注册监听器并返回 `Disposable`。调用该句柄的 `dispose` 可提前取消订阅。`emit` 同步调用匹配的监听器。
 
 使用 `once()` 时，未通过过滤的事件不会消耗监听机会。每次注册独立生效，在首次匹配时先取消订阅，再调用处理函数。即使并发或递归发出事件，每次注册也最多执行一次。
 
